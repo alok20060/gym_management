@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Payments{% endblock %}
+{% block topbar_title %}Payment Management{% endblock %}
+{% block topbar_subtitle %}Record payments, track pending dues & export monthly revenue reports{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Revenue & Billing</h2>
+    <p>Track all paid transactions and follow up on pending invoices.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('export_payments') }}" class="btn btn-secondary">
+      <i class="fa-solid fa-file-csv"></i> Export CSV Report
+    </a>
+    <button type="button" class="btn btn-primary" data-open-modal="addPaymentModal">
+      <i class="fa-solid fa-plus"></i> Record Payment
+    </button>
+  </div>
+</div>
+
+<!-- Revenue KPIs -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Revenue (Paid)</span>
+      <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+    </div>
+    <div class="kpi-value">{{ totals.total_revenue|fmt_currency }}</div>
+    <div class="kpi-foot">All-time collected revenue</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">This Month's Revenue</span>
+      <div class="kpi-icon"><i class="fa-solid fa-calendar-days"></i></div>
+    </div>
+    <div class="kpi-value">{{ totals.monthly_revenue|fmt_currency }}</div>
+    <div class="kpi-foot">Paid transactions this month</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Pending Payments</span>
+      <div class="kpi-icon warn"><i class="fa-solid fa-clock"></i></div>
+    </div>
+    <div class="kpi-value">{{ totals.pending_total|fmt_currency }}</div>
+    <div class="kpi-foot"><strong>{{ totals.pending_count }}</strong> unpaid invoice(s)</div>
+  </div>
+</section>
+
+<!-- Monthly Revenue Summary -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><i class="fa-solid fa-file-invoice-dollar"></i> Monthly Revenue Summary</div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th>Transactions</th>
+          <th>Collected (Paid)</th>
+          <th>Pending</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in monthly_summary %}
+          <tr>
+            <td class="cell-primary">{{ row.month_label }}</td>
+            <td>{{ row.tx_count }}</td>
+            <td class="text-neon" style="font-weight:600;">{{ row.paid_total|fmt_currency }}</td>
+            <td class="{% if row.pending_total > 0 %}text-warning{% else %}text-muted{% endif %}">{{ row.pending_total|fmt_currency }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="empty-state">No payment records available yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Payment History Table -->
+<div class="panel">
+  <form method="GET" action="{{ url_for('payments') }}" class="filter-bar">
+    <div class="input-icon-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" name="q" class="form-control" value="{{ search }}" placeholder="Search member or reference number...">
+    </div>
+    <select name="status" class="form-control w-auto">
+      <option value="">All Statuses</option>
+      {% for st in ['Paid', 'Pending', 'Refunded'] %}
+        <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+      {% endfor %}
+    </select>
+    <select name="method" class="form-control w-auto">
+      <option value="">All Methods</option>
+      {% for m in ['Card', 'Cash', 'UPI', 'Bank Transfer', 'Online'] %}
+        <option value="{{ m }}" {% if method_filter == m %}selected{% endif %}>{{ m }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-secondary"><i class="fa-solid fa-filter"></i> Filter</button>
+    {% if search or status_filter or method_filter %}
+      <a href="{{ url_for('payments') }}" class="btn btn-ghost">Reset</a>
+    {% endif %}
+  </form>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Member</th>
+          <th>Plan</th>
+          <th>Amount</th>
+          <th>Method</th>
+          <th>Reference</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+          <tr>
+            <td>{{ p.payment_date|fmt_date_nice }}</td>
+            <td class="cell-primary">{{ p.member_name }}</td>
+            <td>{{ p.plan_name or 'General' }}</td>
+            <td class="cell-primary">{{ p.amount|fmt_currency }}</td>
+            <td><span class="badge badge-muted">{{ p.payment_method }}</span></td>
+            <td>{{ p.reference_no or '—' }}</td>
+            <td>
+              <span class="badge {% if p.payment_status == 'Paid' %}badge-success{% elif p.payment_status == 'Pending' %}badge-warning{% else %}badge-danger{% endif %}">
+                {{ p.payment_status }}
+              </span>
+            </td>
+            <td>
+              <div class="actions-cell">
+                {% if p.payment_status == 'Pending' %}
+                  <form method="POST" action="{{ url_for('mark_payment_paid', payment_id=p.payment_id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                      <i class="fa-solid fa-check"></i> Mark Paid
+                    </button>
+                  </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('delete_payment', payment_id=p.payment_id) }}" class="inline-form" data-confirm="Delete this payment record?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-danger btn-icon" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="empty-state">No payments match your filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Record Payment Modal -->
+<div class="modal-overlay" id="addPaymentModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3><i class="fa-solid fa-credit-card text-neon"></i> Record Payment</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_payment') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Member *</label>
+          <select name="member_id" class="form-control" required>
+            <option value="">Select member...</option>
+            {% for m in members %}
+              <option value="{{ m.member_id }}">{{ m.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Linked Membership (optional)</label>
+          <select name="membership_id" class="form-control" id="paymentMembershipSelect">
+            <option value="">None / General Payment</option>
+            {% for ms in memberships %}
+              <option value="{{ ms.membership_id }}" data-price="{{ '%.2f'|format(ms.price) }}">
+                #{{ ms.membership_id }} — {{ ms.full_name }} ({{ ms.plan_name }} {{ ms.price|fmt_currency }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Amount ({{ currency_symbol }}) *</label>
+            <input type="number" step="0.01" min="0.01" name="amount" id="paymentAmountInput" class="form-control" required placeholder="49.00">
+          </div>
+          <div class="form-group">
+            <label>Payment Date *</label>
+            <input type="date" name="payment_date" class="form-control" value="{{ today_iso }}" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Payment Method *</label>
+            <select name="payment_method" class="form-control" required>
+              {% for m in ['Card', 'Cash', 'UPI', 'Bank Transfer', 'Online'] %}
+                <option value="{{ m }}">{{ m }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Status *</label>
+            <select name="payment_status" class="form-control" required>
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+              <option value="Refunded">Refunded</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Reference / Transaction No.</label>
+          <input type="text" name="reference_no" class="form-control" placeholder="e.g., TXN-9024">
+        </div>
+        <div class="form-group">
+          <label>Notes</label>
+          <input type="text" name="notes" class="form-control" placeholder="Optional billing note">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

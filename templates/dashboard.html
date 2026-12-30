@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block topbar_title %}Admin Dashboard{% endblock %}
+{% block topbar_subtitle %}Overview of memberships, attendance, trainers &amp; revenue{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="date-chip"><i class="fa-regular fa-calendar"></i><span id="liveDateText">{{ today_iso }}</span></div>
+    <h2>Welcome back, <span class="text-neon">{{ current_admin.full_name.split(' ')[0] }}</span></h2>
+    <p>Here is what is happening across your gym today.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('attendance') }}" class="btn btn-secondary">
+      <i class="fa-solid fa-calendar-check"></i> Check In Member
+    </a>
+    <a href="{{ url_for('members') }}" class="btn btn-primary">
+      <i class="fa-solid fa-user-plus"></i> Manage Members
+    </a>
+  </div>
+</div>
+
+<!-- 6 Neumorphic Statistics Cards -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Members</span>
+      <div class="kpi-icon"><i class="fa-solid fa-users"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.total_members }}</div>
+    <div class="kpi-foot">
+      {% if is_demo %}Sample gym roster{% else %}Registered in Oracle DB{% endif %}
+    </div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Active Memberships</span>
+      <div class="kpi-icon"><i class="fa-solid fa-id-card"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.active_memberships }}</div>
+    <div class="kpi-foot">
+      <span class="trend-chip">{{ stats.expiring_soon_count }} expiring soon</span>
+    </div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Trainers</span>
+      <div class="kpi-icon info"><i class="fa-solid fa-user-ninja"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.total_trainers }}</div>
+    <div class="kpi-foot">Active coaching staff</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Today's Attendance</span>
+      <div class="kpi-icon"><i class="fa-solid fa-person-walking-arrow-right"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.today_attendance }}</div>
+    <div class="kpi-foot">Checked in today</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Monthly Revenue</span>
+      <div class="kpi-icon"><i class="fa-solid fa-wallet"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.monthly_revenue|fmt_currency }}</div>
+    <div class="kpi-foot"><span class="text-warning">{{ stats.pending_payments|fmt_currency }}</span> pending</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Expired Memberships</span>
+      <div class="kpi-icon danger"><i class="fa-solid fa-hourglass-end"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.expired_memberships }}</div>
+    <div class="kpi-foot"><a href="{{ url_for('memberships', status='Expired') }}" class="text-danger">Review renewals &rarr;</a></div>
+  </div>
+</section>
+
+<!-- Charts Row 1: Monthly Revenue & Attendance Trends -->
+<section class="grid-asym">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-area"></i> Monthly Revenue</div>
+      <a href="{{ url_for('reports') }}" class="btn btn-ghost btn-sm">Full Reports &rarr;</a>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="dashRevenueChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-pie"></i> Membership Distribution</div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="dashDistributionChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Charts Row 2: Attendance Trends & Member Growth -->
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-column"></i> Attendance Trends</div>
+      <a href="{{ url_for('attendance') }}" class="btn btn-ghost btn-sm">Attendance &rarr;</a>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="dashAttendanceChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-line"></i> Member Growth</div>
+      <a href="{{ url_for('members') }}" class="btn btn-ghost btn-sm">Members &rarr;</a>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="dashGrowthChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Bottom Row: Recent Member Registrations, Today's Attendance & Upcoming Expirations -->
+<section class="grid-asym">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-user-plus"></i> Recent Member Registrations</div>
+      <a href="{{ url_for('members') }}" class="btn btn-ghost btn-sm">View All &rarr;</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Gender</th>
+            <th>Plan</th>
+            <th>Joined</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in recent_members %}
+            <tr>
+              <td>
+                <span class="cell-primary">{{ m.full_name }}</span>
+                <span class="cell-sub">{{ m.email }}</span>
+              </td>
+              <td>{{ m.gender }}</td>
+              <td>{{ m.plan_name or 'No plan yet' }}</td>
+              <td>{{ m.joining_date|fmt_date_nice }}</td>
+              <td>
+                <span class="badge {% if m.status == 'Active' %}badge-success{% else %}badge-muted{% endif %}">
+                  {{ m.status }}
+                </span>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-state">No member registrations found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-bolt"></i> Today's Attendance</div>
+      <a href="{{ url_for('attendance') }}" class="btn btn-ghost btn-sm">Manage</a>
+    </div>
+    <div class="mini-list">
+      {% for c in today_checkins %}
+        <div class="mini-item">
+          <div>
+            <span class="cell-primary">{{ c.full_name }}</span>
+            <span class="cell-sub">In: {{ c.check_in_time|fmt_time }}{% if c.check_out_time %} &bull; Out: {{ c.check_out_time|fmt_time }}{% endif %}</span>
+          </div>
+          {% if c.check_out_time %}
+            <span class="badge badge-muted">Checked Out</span>
+          {% else %}
+            <span class="badge badge-success">In Gym</span>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <i class="fa-solid fa-door-open"></i>
+          <p>No check-ins recorded yet today.</p>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Upcoming Expirations & Quick Payment Link -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><i class="fa-solid fa-clock-rotate-left"></i> Upcoming Membership Expirations (30 Days)</div>
+    <div class="flex-gap">
+      <a href="{{ url_for('payments') }}" class="btn btn-secondary btn-sm"><i class="fa-solid fa-credit-card"></i> Payments</a>
+      <a href="{{ url_for('memberships', status='Expiring Soon') }}" class="btn btn-ghost btn-sm">View All &rarr;</a>
+    </div>
+  </div>
+  <div class="mini-list">
+    {% for item in upcoming_expirations %}
+      <div class="mini-item">
+        <div>
+          <span class="cell-primary">{{ item.full_name }}</span>
+          <span class="cell-sub">{{ item.plan_name }} &bull; Ends {{ item.end_date|fmt_date_nice }}</span>
+        </div>
+        <span class="badge {% if item.days_left <= 5 %}badge-danger{% else %}badge-warning{% endif %}">
+          {{ item.days_left|int }} days left
+        </span>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <i class="fa-solid fa-circle-check"></i>
+        <p>No memberships expiring in the next 30 days.</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const dashboardChartData = {{ chart_data|tojson }};
+  window.initDashboardCharts(dashboardChartData);
+</script>
+{% endblock %}

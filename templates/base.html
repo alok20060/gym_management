@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Dashboard{% endblock %} | PulseFit Smart Gym</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Raised Neumorphic Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <a href="{{ url_for('dashboard') }}" class="sidebar-brand">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="PulseFit Logo">
+        <div class="brand-text">
+          <strong>PulseFit</strong>
+          <span>Smart Gym</span>
+        </div>
+      </a>
+
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <div class="nav-section-label">Overview</div>
+        <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+          <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('members') }}" class="nav-link {% if request.endpoint == 'members' %}active{% endif %}">
+          <i class="fa-solid fa-users"></i><span>Members</span>
+        </a>
+        <a href="{{ url_for('trainers') }}" class="nav-link {% if request.endpoint == 'trainers' %}active{% endif %}">
+          <i class="fa-solid fa-user-ninja"></i><span>Trainers</span>
+        </a>
+        <a href="{{ url_for('memberships') }}" class="nav-link {% if request.endpoint == 'memberships' %}active{% endif %}">
+          <i class="fa-solid fa-id-card-clip"></i><span>Memberships</span>
+        </a>
+
+        <div class="nav-section-label">Training &amp; Ops</div>
+        <a href="{{ url_for('workouts') }}" class="nav-link {% if request.endpoint == 'workouts' %}active{% endif %}">
+          <i class="fa-solid fa-dumbbell"></i><span>Workouts</span>
+        </a>
+        <a href="{{ url_for('fitness') }}" class="nav-link {% if request.endpoint == 'fitness' %}active{% endif %}">
+          <i class="fa-solid fa-heart-pulse"></i><span>Fitness Tracking</span>
+        </a>
+        <a href="{{ url_for('attendance') }}" class="nav-link {% if request.endpoint == 'attendance' %}active{% endif %}">
+          <i class="fa-solid fa-calendar-check"></i><span>Attendance</span>
+        </a>
+
+        <div class="nav-section-label">Finance &amp; System</div>
+        <a href="{{ url_for('payments') }}" class="nav-link {% if request.endpoint == 'payments' %}active{% endif %}">
+          <i class="fa-solid fa-credit-card"></i><span>Payments</span>
+        </a>
+        <a href="{{ url_for('reports') }}" class="nav-link {% if request.endpoint == 'reports' %}active{% endif %}">
+          <i class="fa-solid fa-chart-line"></i><span>Reports</span>
+        </a>
+        <button type="button" class="nav-link" data-open-modal="settingsModal">
+          <i class="fa-solid fa-gear"></i><span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-chip">
+          <div class="admin-avatar">{{ (current_admin.full_name or 'A')[0]|upper }}</div>
+          <div class="admin-meta">
+            <strong>{{ current_admin.full_name }}</strong>
+            <span>{{ current_admin.role }}</span>
+          </div>
+        </div>
+        <form method="POST" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="logout-btn">
+            <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div>
+            <div class="page-title">{% block topbar_title %}Admin Dashboard{% endblock %}</div>
+            <div class="page-subtitle">{% block topbar_subtitle %}Smart Gym Management &amp; Fitness Tracking{% endblock %}</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Global Member Search -->
+          <form method="GET" action="{{ url_for('members') }}" class="topbar-search" role="search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" name="q" placeholder="Search members..." aria-label="Search members">
+          </form>
+
+          <!-- Notification Popover -->
+          <div class="notif-wrap">
+            <button type="button" class="icon-pill-btn" id="notifBtn" aria-label="Quick alerts">
+              <i class="fa-regular fa-bell"></i>
+              <span class="notif-dot"></span>
+            </button>
+            <div class="notif-popover" id="notifPopover">
+              <div class="notif-head">
+                <span>Quick Actions</span>
+                <span class="badge badge-success">Live</span>
+              </div>
+              <a href="{{ url_for('memberships', status='Expiring Soon') }}" class="notif-item">
+                <strong>Upcoming Expirations</strong>
+                Review plans expiring within 30 days.
+              </a>
+              <a href="{{ url_for('payments', status='Pending') }}" class="notif-item">
+                <strong>Pending Invoices</strong>
+                Follow up on unpaid membership bills.
+              </a>
+              <a href="{{ url_for('attendance') }}" class="notif-item">
+                <strong>Today's Attendance</strong>
+                Check members in or out for today.
+              </a>
+            </div>
+          </div>
+
+          {% if is_demo %}
+            <div class="demo-mode-pill" title="Exploring isolated in-memory sample data — Oracle Database is untouched">
+              <i class="fa-solid fa-flask"></i>
+              <span>DEMO MODE</span>
+            </div>
+          {% else %}
+            <div class="db-pill" id="oracleStatusPill" title="Checking Oracle Database connection">
+              <span class="db-dot" id="oracleStatusDot"></span>
+              <span class="hide-sm" id="oracleStatusText">Oracle SQL</span>
+            </div>
+          {% endif %}
+
+          <div class="topbar-profile">
+            <span class="mini-av">{{ (current_admin.full_name or 'A')[0]|upper }}</span>
+            <span class="profile-name">{{ current_admin.full_name }}</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-body">
+        {% if is_demo %}
+          <div class="demo-banner" role="status">
+            <div class="demo-banner-left">
+              <span class="demo-banner-tag"><i class="fa-solid fa-flask"></i> DEMO MODE</span>
+              <span>Viewing isolated in-memory sample data. Changes reset on sign-out and never touch Oracle Database.</span>
+            </div>
+          </div>
+        {% endif %}
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack" role="alert">
+              {% for category, message in messages %}
+                <div class="flash-alert flash-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                  <div class="flash-alert-content">
+                    <i class="fa-solid {% if category == 'success' %}fa-circle-check{% elif category == 'error' %}fa-circle-exclamation{% elif category == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %}"></i>
+                    <span>{{ message }}</span>
+                  </div>
+                  <button type="button" class="flash-close" aria-label="Dismiss">&times;</button>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings & System Info Modal (Read-only, keeps backend untouched) -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-gear text-neon"></i> System Settings &amp; Info</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-grid">
+          <div class="settings-row">
+            <span>Theme</span>
+            <strong>Dark Neumorphism (Soft UI)</strong>
+          </div>
+          <div class="settings-row">
+            <span>Active Session Mode</span>
+            <strong>{% if is_demo %}<span class="text-warning">Demo Mode (In-Memory)</span>{% else %}<span class="text-success">Oracle SQL Live</span>{% endif %}</strong>
+          </div>
+          <div class="settings-row">
+            <span>Signed-in Account</span>
+            <strong>{{ current_admin.full_name }} ({{ current_admin.username }})</strong>
+          </div>
+          <div class="settings-row">
+            <span>Currency Symbol</span>
+            <strong>{{ currency_symbol }} (set via <code>CURRENCY_SYMBOL</code> in <code>.env</code>)</strong>
+          </div>
+          <div class="settings-row">
+            <span>Database Engine</span>
+            <strong>Oracle Database (<code>python-oracledb</code>)</strong>
+          </div>
+          <div class="settings-row">
+            <span>Security</span>
+            <strong>PBKDF2-SHA256 &bull; CSRF &bull; Parameterized SQL</strong>
+          </div>
+        </div>
+        <p class="text-muted mt-3" style="font-size:0.8rem;">
+          Database credentials and server options are managed securely through environment variables in <code>.env</code>. See <code>README.md</code> for setup details.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal>Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

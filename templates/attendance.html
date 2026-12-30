@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Attendance{% endblock %}
+{% block topbar_title %}Attendance Management{% endblock %}
+{% block topbar_subtitle %}Daily check-ins, check-outs, duplicate prevention & CSV reports{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Gym Attendance Log</h2>
+    <p>Duplicate check-ins for the same member on the same day are blocked automatically.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('export_attendance') }}" class="btn btn-secondary">
+      <i class="fa-solid fa-file-csv"></i> Export CSV Report
+    </a>
+  </div>
+</div>
+
+<!-- Stats Row -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Today's Check-Ins</span>
+      <div class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.today_total }}</div>
+    <div class="kpi-foot">Recorded for today</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Currently In Gym</span>
+      <div class="kpi-icon"><i class="fa-solid fa-bolt"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.currently_in }}</div>
+    <div class="kpi-foot">Active sessions without check-out</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">This Month's Visits</span>
+      <div class="kpi-icon info"><i class="fa-solid fa-chart-column"></i></div>
+    </div>
+    <div class="kpi-value">{{ stats.month_total }}</div>
+    <div class="kpi-foot">Total visits this month</div>
+  </div>
+</section>
+
+<!-- Quick Check-In Card -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><i class="fa-solid fa-right-to-bracket"></i> Quick Member Check-In</div>
+  </div>
+  <div class="panel-body">
+    <form method="POST" action="{{ url_for('checkin_member') }}" class="flex-gap" style="align-items:flex-end;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" style="flex:1.4;min-width:200px;margin-bottom:0;">
+        <label>Select Member *</label>
+        <select name="member_id" class="form-control" required>
+          <option value="">Choose member...</option>
+          {% for m in members %}
+            <option value="{{ m.member_id }}">{{ m.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="min-width:160px;margin-bottom:0;">
+        <label>Date *</label>
+        <input type="date" name="attendance_date" class="form-control" value="{{ today_iso }}" required>
+      </div>
+      <div class="form-group" style="flex:1;min-width:180px;margin-bottom:0;">
+        <label>Session Note</label>
+        <input type="text" name="notes" class="form-control" placeholder="e.g., Leg day / Morning batch">
+      </div>
+      <button type="submit" class="btn btn-primary" style="height:40px;">
+        <i class="fa-solid fa-circle-check"></i> Check In
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Attendance Table -->
+<div class="panel">
+  <form method="GET" action="{{ url_for('attendance') }}" class="filter-bar">
+    <div class="input-icon-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" name="q" class="form-control" value="{{ search }}" placeholder="Search member name or phone...">
+    </div>
+    <input type="date" name="date" class="form-control w-auto" value="{{ '' if show_all else selected_date }}">
+    <button type="submit" class="btn btn-secondary"><i class="fa-solid fa-filter"></i> Filter</button>
+    <a href="{{ url_for('attendance', view='all') }}" class="btn {% if show_all %}btn-primary{% else %}btn-ghost{% endif %}">All History</a>
+    <a href="{{ url_for('attendance') }}" class="btn btn-ghost">Today</a>
+  </form>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Member</th>
+          <th>Check-In Time</th>
+          <th>Check-Out Time</th>
+          <th>Status</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+          <tr>
+            <td>{{ r.attendance_date|fmt_date_nice }}</td>
+            <td>
+              <span class="cell-primary">{{ r.member_name }}</span>
+              <span class="cell-sub">{{ r.phone }}</span>
+            </td>
+            <td class="cell-primary">{{ r.check_in_time|fmt_time }}</td>
+            <td>{{ r.check_out_time|fmt_time }}</td>
+            <td>
+              {% if r.check_out_time %}
+                <span class="badge badge-muted">Completed</span>
+              {% else %}
+                <span class="badge badge-success">In Gym</span>
+              {% endif %}
+            </td>
+            <td>{{ r.notes or '—' }}</td>
+            <td>
+              <div class="actions-cell">
+                {% if not r.check_out_time %}
+                  <form method="POST" action="{{ url_for('checkout_member', attendance_id=r.attendance_id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-secondary btn-sm">
+                      <i class="fa-solid fa-right-from-bracket"></i> Check Out
+                    </button>
+                  </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('delete_attendance', attendance_id=r.attendance_id) }}" class="inline-form" data-confirm="Delete this attendance log?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-danger btn-icon" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="empty-state">
+              <i class="fa-solid fa-calendar-xmark"></i>
+              <p>No attendance records found for this filter.</p>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

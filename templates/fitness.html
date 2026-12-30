@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Fitness Tracking{% endblock %}
+{% block topbar_title %}Fitness Tracking & BMI{% endblock %}
+{% block topbar_subtitle %}Track body metrics, automatic BMI calculation and weight trends{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Body Metrics & Progress</h2>
+    <p>Monitor previous vs current measurements and weight trends.</p>
+  </div>
+  <div class="header-actions">
+    <form method="GET" action="{{ url_for('fitness') }}" class="flex-gap">
+      <select name="member_id" class="form-control w-auto" onchange="this.form.submit()">
+        {% for m in members %}
+          <option value="{{ m.member_id }}" {% if m.member_id == selected_member_id %}selected{% endif %}>{{ m.full_name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <button type="button" class="btn btn-primary" data-open-modal="addFitnessModal">
+      <i class="fa-solid fa-plus"></i> Log Measurement
+    </button>
+  </div>
+</div>
+
+<!-- Previous vs Current KPI Summary -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Current Weight</span>
+      <div class="kpi-icon"><i class="fa-solid fa-weight-scale"></i></div>
+    </div>
+    <div class="kpi-value">{{ '%.1f kg'|format(summary.current.weight_kg) if summary.current else '—' }}</div>
+    <div class="kpi-foot">
+      {% if summary.weight_delta is not none %}
+        Change from previous:
+        <strong class="{% if summary.weight_delta <= 0 %}text-neon{% else %}text-warning{% endif %}">
+          {{ '%+.1f'|format(summary.weight_delta) }} kg
+        </strong>
+      {% else %}
+        Log 2+ records to see delta
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Previous Weight</span>
+      <div class="kpi-icon info"><i class="fa-solid fa-clock-rotate-left"></i></div>
+    </div>
+    <div class="kpi-value">{{ '%.1f kg'|format(summary.previous.weight_kg) if summary.previous else '—' }}</div>
+    <div class="kpi-foot">{{ summary.previous.recorded_date|fmt_date_nice if summary.previous else 'No earlier entry' }}</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Current BMI</span>
+      <div class="kpi-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+    </div>
+    <div class="kpi-value">{{ '%.2f'|format(summary.current.bmi) if summary.current else '—' }}</div>
+    <div class="kpi-foot">
+      {% if summary.current %}
+        {% set cat, cls = bmi_category(summary.current.bmi) %}
+        <span class="badge {{ cls }}">{{ cat }}</span>
+      {% else %}
+        Auto-calculated
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Height</span>
+      <div class="kpi-icon info"><i class="fa-solid fa-ruler-vertical"></i></div>
+    </div>
+    <div class="kpi-value">{{ '%.0f cm'|format(summary.current.height_cm) if summary.current else '—' }}</div>
+    <div class="kpi-foot">
+      {% if summary.current and summary.current.body_fat_pct %}
+        Body Fat: <strong>{{ '%.1f%%'|format(summary.current.body_fat_pct) }}</strong>
+      {% else %}
+        {{ selected_member.full_name if selected_member else 'Select a member' }}
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- Charts Row -->
+<section class="grid-2 mb-3">
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-line"></i> Weight Progress (kg)</div>
+      <span class="badge badge-success">{{ selected_member.full_name if selected_member else '' }}</span>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="fitnessWeightChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-wave-square"></i> BMI Trend</div>
+      <span class="text-muted" style="font-size:0.78rem;">Healthy range: 18.5 – 24.9</span>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="fitnessBmiChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Measurement History Table -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><i class="fa-solid fa-table-list"></i> Fitness Measurement History</div>
+    <span class="text-muted" style="font-size:0.82rem;">{{ history|length }} record(s)</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Weight</th>
+          <th>Height</th>
+          <th>BMI</th>
+          <th>Category</th>
+          <th>Body Fat</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in history %}
+          {% set cat, cls = bmi_category(h.bmi) %}
+          <tr>
+            <td class="cell-primary">{{ h.recorded_date|fmt_date_nice }}</td>
+            <td>{{ '%.1f'|format(h.weight_kg) }} kg</td>
+            <td>{{ '%.0f'|format(h.height_cm) }} cm</td>
+            <td class="cell-primary">{{ '%.2f'|format(h.bmi) }}</td>
+            <td><span class="badge {{ cls }}">{{ cat }}</span></td>
+            <td>{{ '%.1f%%'|format(h.body_fat_pct) if h.body_fat_pct is not none else '—' }}</td>
+            <td>{{ h.notes or '—' }}</td>
+            <td>
+              <form method="POST" action="{{ url_for('delete_fitness_record', progress_id=h.progress_id) }}" class="inline-form" data-confirm="Delete this measurement record?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="member_id" value="{{ selected_member_id }}">
+                <button type="submit" class="btn btn-danger btn-icon" title="Delete"><i class="fa-solid fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="8" class="empty-state">
+              <i class="fa-solid fa-heart-pulse"></i>
+              <p>No measurements recorded yet for this member.</p>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Log Measurement Modal -->
+<div class="modal-overlay" id="addFitnessModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3><i class="fa-solid fa-heart-pulse text-neon"></i> Log Fitness Measurement</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_fitness_record') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Member *</label>
+            <select name="member_id" class="form-control" required>
+              {% for m in members %}
+                <option value="{{ m.member_id }}" {% if m.member_id == selected_member_id %}selected{% endif %}>{{ m.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Measurement Date *</label>
+            <input type="date" name="recorded_date" class="form-control" value="{{ today_iso }}" required>
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-group">
+            <label>Weight (kg) *</label>
+            <input type="number" step="0.1" min="20" max="350" id="bmiWeight" name="weight_kg" class="form-control" required placeholder="75.0">
+          </div>
+          <div class="form-group">
+            <label>Height (cm) *</label>
+            <input type="number" step="0.1" min="100" max="250" id="bmiHeight" name="height_cm" class="form-control" required placeholder="175" value="{{ '%.0f'|format(summary.current.height_cm) if summary.current else '' }}">
+          </div>
+          <div class="form-group">
+            <label>Body Fat (%)</label>
+            <input type="number" step="0.1" min="2" max="70" name="body_fat_pct" class="form-control" placeholder="Optional">
+          </div>
+        </div>
+        <div class="bmi-preview-box">
+          <span class="text-muted">Live BMI Preview:</span>
+          <span><strong id="bmiPreviewValue" class="text-neon">—</strong> &nbsp;<span id="bmiPreviewLabel" class="badge badge-muted">Enter values</span></span>
+        </div>
+        <div class="form-group">
+          <label>Notes</label>
+          <input type="text" name="notes" class="form-control" placeholder="e.g., Weekly weigh-in after cardio">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Measurement</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const fitnessChartData = {{ chart_payload|tojson }};
+  window.initFitnessCharts(fitnessChartData);
+</script>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block topbar_title %}Reports & Analytics{% endblock %}
+{% block topbar_subtitle %}Interactive Chart.js insights aggregated directly from Oracle SQL{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Gym Analytics Overview</h2>
+    <p>Visual performance trends across revenue, attendance, growth and fitness.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('export_payments') }}" class="btn btn-secondary"><i class="fa-solid fa-file-csv"></i> Revenue CSV</a>
+    <a href="{{ url_for('export_attendance') }}" class="btn btn-secondary"><i class="fa-solid fa-file-csv"></i> Attendance CSV</a>
+  </div>
+</div>
+
+<!-- Highlight Metrics -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Revenue</span>
+      <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+    </div>
+    <div class="kpi-value">{{ highlights.total_revenue|fmt_currency }}</div>
+    <div class="kpi-foot">Collected paid invoices</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Avg. Transaction</span>
+      <div class="kpi-icon info"><i class="fa-solid fa-receipt"></i></div>
+    </div>
+    <div class="kpi-value">{{ highlights.avg_payment|fmt_currency }}</div>
+    <div class="kpi-foot">Per paid invoice</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Check-Ins</span>
+      <div class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></div>
+    </div>
+    <div class="kpi-value">{{ highlights.total_checkins }}</div>
+    <div class="kpi-foot">Recorded in Oracle DB</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Active Membership Rate</span>
+      <div class="kpi-icon"><i class="fa-solid fa-percent"></i></div>
+    </div>
+    <div class="kpi-value">{{ highlights.active_rate }}%</div>
+    <div class="kpi-foot">Active vs total plans</div>
+  </div>
+</section>
+
+<!-- Row 1: Monthly Revenue & Monthly Attendance -->
+<section class="grid-2 mb-3">
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-area"></i> Monthly Gym Revenue</div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box tall"><canvas id="repRevenueChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-column"></i> Monthly Attendance</div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box tall"><canvas id="repAttendanceChart"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- Row 2: Active vs Expired & Member Registration Trends -->
+<section class="grid-2 mb-3">
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-chart-pie"></i> Active vs Expired Memberships</div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas id="repStatusChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:0;">
+    <div class="panel-header">
+      <div class="panel-title"><i class="fa-solid fa-user-plus"></i> Member Registration Trends</div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas id="repRegistrationsChart"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- Row 3: Individual Member Fitness Progress -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><i class="fa-solid fa-heart-pulse"></i> Individual Member Fitness Progress</div>
+    <form method="GET" action="{{ url_for('reports') }}" class="flex-gap">
+      <select name="member_id" id="reportMemberSelect" class="form-control w-auto">
+        {% for m in members %}
+          <option value="{{ m.member_id }}" {% if m.member_id == selected_member_id %}selected{% endif %}>{{ m.full_name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+  <div class="panel-body">
+    <div class="chart-box tall"><canvas id="repFitnessChart"></canvas></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const reportsChartData = {{ chart_data|tojson }};
+  window.initReportCharts(reportsChartData);
+</script>
+{% endblock %}

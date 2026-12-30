@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Smart Gym Management</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="login-page">
+  <div class="login-shell">
+    <!-- Left Visual Panel -->
+    <section class="login-visual">
+      <div class="flex-gap">
+        <div class="login-logo-frame">
+          <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="PulseFit Logo">
+        </div>
+        <div class="brand-text">
+          <strong style="font-size:1.25rem;">PulseFit</strong>
+          <span>Smart Gym Management</span>
+        </div>
+      </div>
+
+      <div>
+        <h1>Smart Gym <span>Management</span></h1>
+        <p>A tactile, modern control center for members, trainers, memberships, workouts, BMI progress, attendance, and revenue.</p>
+      </div>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <i class="fa-solid fa-database"></i>
+          <span>Normalized 12-table Oracle SQL relational schema</span>
+        </div>
+        <div class="feature-item">
+          <i class="fa-solid fa-heart-pulse"></i>
+          <span>Automated BMI tracking &amp; interactive progress charts</span>
+        </div>
+        <div class="feature-item">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Hashed auth, CSRF protection &amp; parameterized SQL</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Neumorphic Login Form -->
+    <section class="login-form-side">
+      <h2>Welcome Back</h2>
+      <p class="text-muted mb-3">Sign in with your Oracle admin account or explore instantly in Demo Mode.</p>
+
+      {% if db_ok %}
+        <div class="status-card status-online mb-2">
+          <i class="fa-solid fa-circle-check"></i>
+          <div>
+            <strong>Oracle Database Connected</strong>
+            <span>Live database authentication is ready.</span>
+          </div>
+        </div>
+      {% elif not oracle_configured %}
+        <div class="status-card status-demo-info mb-2">
+          <i class="fa-solid fa-circle-info"></i>
+          <div>
+            <strong>Demo Mode Available</strong>
+            <span>Oracle Database is not configured yet. Click <strong>Try Demo Account</strong> below to explore the full dashboard with sample data.</span>
+            <details class="setup-details">
+              <summary>Using a live Oracle database?</summary>
+              <span>Copy <code>.env.example</code> to <code>.env</code>, set <code>ORACLE_USER</code>, <code>ORACLE_PASSWORD</code>, and <code>ORACLE_DSN</code>, then run <code>database.sql</code>.</span>
+            </details>
+          </div>
+        </div>
+      {% else %}
+        <div class="status-card status-demo-info mb-2">
+          <i class="fa-solid fa-plug-circle-exclamation"></i>
+          <div>
+            <strong>Oracle Database Offline</strong>
+            <span>Could not reach Oracle right now. You can still explore using Demo Mode below.</span>
+          </div>
+        </div>
+      {% endif %}
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash-alert flash-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                <div class="flash-alert-content">
+                  <i class="fa-solid {% if category == 'error' %}fa-circle-exclamation{% elif category == 'success' %}fa-circle-check{% elif category == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %}"></i>
+                  <span>{{ message }}</span>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <div id="demoFillFeedback" class="flash-alert flash-success mb-2" style="display:none;padding:10px 14px;font-size:0.84rem;" role="status">
+        <div class="flash-alert-content">
+          <i class="fa-solid fa-circle-check"></i>
+          <span>Demo credentials filled! Click <strong>Login</strong> to continue.</span>
+        </div>
+      </div>
+
+      <form method="POST" action="{{ url_for('login') }}" autocomplete="off" id="loginForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+          <label for="username">Username</label>
+          <div class="input-icon-wrap">
+            <i class="fa-solid fa-user"></i>
+            <input type="text" id="username" name="username" class="form-control" placeholder="Enter username (admin or demo)" required autofocus>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <div class="input-icon-wrap">
+            <i class="fa-solid fa-lock"></i>
+            <input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-2" style="width:100%;padding:12px;">
+          <i class="fa-solid fa-arrow-right-to-bracket"></i> Login
+        </button>
+      </form>
+
+      <div class="auth-divider"><span>OR</span></div>
+
+      <button type="button" class="btn btn-demo" id="tryDemoBtn">
+        <i class="fa-solid fa-flask"></i> Try Demo Account
+      </button>
+
+      <div class="demo-creds-label">
+        <div>Demo Username: <code>demo</code></div>
+        <div>Demo Password: <code>Demo@123</code></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const demoBtn = document.getElementById("tryDemoBtn");
+      const userInput = document.getElementById("username");
+      const passInput = document.getElementById("password");
+      const feedback = document.getElementById("demoFillFeedback");
+
+      if (demoBtn && userInput && passInput) {
+        demoBtn.addEventListener("click", () => {
+          userInput.value = "demo";
+          passInput.value = "Demo@123";
+          userInput.classList.add("demo-autofilled");
+          passInput.classList.add("demo-autofilled");
+          if (feedback) {
+            feedback.style.display = "flex";
+          }
+          setTimeout(() => {
+            userInput.classList.remove("demo-autofilled");
+            passInput.classList.remove("demo-autofilled");
+          }, 1200);
+          passInput.focus();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
